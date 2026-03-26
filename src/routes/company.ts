@@ -1,21 +1,17 @@
 import { Router } from 'express';
-import { authenticate, authorize } from '../middleware/auth';
+import { authenticate, allow } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import {
-  getCompany,
-  updateCompany,
-  getCompanyStats,
-  listAllCompanies,
-  updateCompanySchema,
+  getCompany, updateCompany, getCompanyUsers, createUser,
+  updateCompanySchema, createUserSchema,
 } from '../controllers/companyController';
 
 const router = Router();
-
 router.use(authenticate);
 
-router.get('/all', authorize('SUPER_ADMIN'), listAllCompanies);
-router.get('/stats', authorize('SUPER_ADMIN', 'ADMIN'), getCompanyStats);
-router.get('/', authorize('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'EMPLOYEE'), getCompany);
-router.put('/', authorize('SUPER_ADMIN', 'ADMIN'), validate(updateCompanySchema), updateCompany);
+router.get('/',        getCompany);
+router.put('/',        allow('OWNER', 'ACCOUNTANT'), validate(updateCompanySchema), updateCompany);
+router.get('/users',   allow('OWNER', 'ACCOUNTANT'), getCompanyUsers);
+router.post('/users',  allow('OWNER'), validate(createUserSchema), createUser);
 
 export default router;

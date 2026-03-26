@@ -1,169 +1,150 @@
-# Sistem Akaun Syarikat
+# Sistem Perakaunan Syarikat
 
-Sistem pengurusan akaun lengkap untuk syarikat, dibina dengan Node.js, Express, TypeScript, Prisma ORM, dan SQLite.
+Sistem perakaunan lengkap berasaskan catatan beregu (double-entry bookkeeping) untuk syarikat Malaysia, dibina dengan Node.js, Express, TypeScript, dan Prisma ORM.
 
-## Ciri-ciri
+## Ciri-ciri Utama
 
-- **Pengesahan (Authentication)**
-  - Daftar & Log Masuk dengan JWT (Access + Refresh Token)
-  - Pengesahan E-mel
-  - Terlupa / Tetap Semula Kata Laluan
-  - Tukar Kata Laluan
-  - Pengurusan Sesi Aktif
+| Modul | Fungsi |
+|-------|--------|
+| **Carta Akaun** | 73 akaun standard Malaysia (Aset, Liabiliti, Ekuiti, Hasil, Perbelanjaan) |
+| **Invois** | Cipta, hantar, kira pembayaran, jana entri jurnal automatik |
+| **Bil Pembekal** | Rekod bil, lulus, bayar — entri jurnal automatik |
+| **Pembayaran** | Terima dari pelanggan / hantar ke pembekal — kemas kini baki bank |
+| **Entri Jurnal** | Jurnal manual dengan pengesahan catatan beregu |
+| **Laporan Kewangan** | Imbangan Duga, P&L, Kunci Kira-kira, Lejar Am, Analisis Umur ABT/ABB |
+| **Akaun Bank** | Rekod & jejak baki akaun bank |
+| **Kenalan** | Pelanggan, Pembekal, atau kedua-dua |
+| **Barangan/Perkhidmatan** | Katalog item dengan harga jual & beli |
+| **Cukai SST** | Kadar cukai boleh dikonfigurasikan (SST 6%, 10%, dll.) |
+| **Dashboard** | Ringkasan kewangan, carta bulanan, invois akan tamat tempoh |
 
-- **Pengurusan Pengguna**
-  - CRUD pengguna penuh
-  - Kawalan Akses Berasaskan Peranan (RBAC)
-  - Status Akaun (Aktif, Tidak Aktif, Digantung, Menunggu Pengesahan)
-  - Carian & penapisan dengan pagination
+## Aliran Kerja Perakaunan
 
-- **Pengurusan Syarikat**
-  - Maklumat syarikat
-  - Statistik (jumlah pengguna, jabatan, dll.)
+```
+INVOIS → Hantar → [DR: ABT, CR: Hasil, CR: Cukai]
+                ↓
+           PEMBAYARAN DITERIMA → [DR: Bank, CR: ABT]
 
-- **Pengurusan Jabatan**
-  - CRUD jabatan
-  - Penugasan pengurus jabatan
-  - Senarai ahli jabatan
-
-- **Profil Pengguna**
-  - Kemaskini profil
-  - Muat naik gambar profil (avatar)
-  - Sejarah aktiviti
-  - Pengurusan sesi
-
-- **Log Audit**
-  - Pengesanan semua tindakan penting
-  - Penapisan mengikut tarikh, tindakan, entiti
-
-## Peranan Pengguna
-
-| Peranan | Keterangan |
-|---------|------------|
-| `SUPER_ADMIN` | Akses penuh ke semua syarikat |
-| `ADMIN` | Pengurusan pengguna & syarikat sendiri |
-| `MANAGER` | Lihat pengguna & jabatan |
-| `EMPLOYEE` | Akses profil sahaja |
+BIL → Lulus → [DR: Perbelanjaan, DR: Cukai Input, CR: ABB]
+           ↓
+      PEMBAYARAN DIHANTAR → [DR: ABB, CR: Bank]
+```
 
 ## Teknologi
 
 - **Runtime**: Node.js 20+
-- **Framework**: Express.js 4.x
-- **Bahasa**: TypeScript
-- **ORM**: Prisma 5.x
-- **Database**: SQLite (boleh tukar ke PostgreSQL/MySQL)
-- **Auth**: JWT (jsonwebtoken + bcryptjs)
+- **Framework**: Express.js + TypeScript
+- **ORM**: Prisma 5 + SQLite
+- **Auth**: JWT (access + refresh token)
 - **Validasi**: Zod
-- **E-mel**: Nodemailer
 - **Keselamatan**: Helmet, CORS, Rate Limiting
 
 ## Pemasangan
 
 ```bash
-# 1. Clone repositori
-git clone <url>
-cd account
-
-# 2. Pasang pakej
+# 1. Pasang pakej
 npm install
 
-# 3. Salin fail env
+# 2. Salin fail persekitaran
 cp .env.example .env
 
-# 4. Edit .env mengikut keperluan
-# (sekurang-kurangnya tukar JWT secrets)
-
-# 5. Jalankan migrasi database
+# 3. Jalankan migrasi & seed data
 npm run db:migrate
 
-# 6. Isi data awal (optional)
-npm run db:seed
-
-# 7. Mulakan pelayan
+# 4. Mulakan pelayan
 npm run dev
 ```
 
 ## Endpoint API
 
-### Auth (`/api/auth`)
-| Kaedah | Laluan | Keterangan |
-|--------|--------|------------|
-| POST | `/register` | Daftar akaun baru |
-| POST | `/login` | Log masuk |
-| POST | `/logout` | Log keluar |
-| POST | `/refresh` | Perbaharui token |
-| GET | `/me` | Maklumat pengguna semasa |
-| GET | `/verify-email/:token` | Sahkan e-mel |
-| POST | `/forgot-password` | Minta tetap semula kata laluan |
-| POST | `/reset-password` | Tetap semula kata laluan |
-| POST | `/change-password` | Tukar kata laluan |
-| POST | `/resend-verification` | Hantar semula e-mel pengesahan |
+### Auth
+| | Laluan | Keterangan |
+|-|--------|------------|
+| POST | `/api/auth/login` | Log masuk |
+| POST | `/api/auth/refresh` | Perbaharui token |
+| GET  | `/api/auth/me` | Profil pengguna |
+| POST | `/api/auth/change-password` | Tukar kata laluan |
 
-### Pengguna (`/api/users`) — Admin & ke atas
-| Kaedah | Laluan | Keterangan |
-|--------|--------|------------|
-| GET | `/` | Senarai pengguna (dengan pagination) |
-| POST | `/` | Cipta pengguna baru |
-| GET | `/:id` | Butiran pengguna |
-| PUT | `/:id` | Kemaskini pengguna |
-| DELETE | `/:id` | Padam pengguna |
-| PATCH | `/:id/status` | Tukar status pengguna |
-| PATCH | `/:id/role` | Tukar peranan pengguna |
-| GET | `/:id/audit-logs` | Log audit pengguna |
+### Dashboard & Syarikat
+| | Laluan | |
+|-|--------|--|
+| GET | `/api/dashboard` | Ringkasan kewangan |
+| GET/PUT | `/api/company` | Maklumat syarikat |
+| GET/POST | `/api/company/users` | Urus pengguna |
 
-### Syarikat (`/api/company`)
-| Kaedah | Laluan | Keterangan |
-|--------|--------|------------|
-| GET | `/` | Maklumat syarikat |
-| PUT | `/` | Kemaskini syarikat (Admin) |
-| GET | `/stats` | Statistik syarikat (Admin) |
-| GET | `/all` | Semua syarikat (Super Admin) |
+### Carta Akaun
+| | Laluan | |
+|-|--------|--|
+| GET | `/api/accounts` | Senarai pokok akaun |
+| GET | `/api/accounts/flat` | Senarai flat (dropdown) |
+| GET | `/api/accounts/:id/ledger` | Lejar akaun |
+| POST/PUT/DELETE | `/api/accounts` | CRUD |
 
-### Jabatan (`/api/departments`)
-| Kaedah | Laluan | Keterangan |
-|--------|--------|------------|
-| GET | `/` | Senarai jabatan |
-| GET | `/:id` | Butiran jabatan & ahli |
-| POST | `/` | Cipta jabatan (Admin) |
-| PUT | `/:id` | Kemaskini jabatan (Admin) |
-| DELETE | `/:id` | Padam jabatan (Admin) |
+### Kenalan, Item, Cukai, Bank
+- `GET/POST/PUT/DELETE /api/contacts`
+- `GET/POST/PUT/DELETE /api/items`
+- `GET/POST/PUT/DELETE /api/tax-rates`
+- `GET/POST/PUT /api/bank-accounts`
+- `GET /api/bank-accounts/:id/transactions`
 
-### Profil (`/api/profile`)
-| Kaedah | Laluan | Keterangan |
-|--------|--------|------------|
-| GET | `/` | Profil pengguna semasa |
-| PUT | `/` | Kemaskini profil |
-| POST | `/avatar` | Muat naik gambar profil |
-| DELETE | `/avatar` | Padam gambar profil |
-| GET | `/activity` | Sejarah aktiviti |
-| GET | `/sessions` | Sesi aktif |
-| DELETE | `/sessions/:id` | Tamatkan sesi |
-| DELETE | `/sessions/all` | Tamatkan semua sesi |
+### Invois
+- `GET/POST /api/invoices`
+- `GET/PUT /api/invoices/:id`
+- `PATCH /api/invoices/:id/send` — Jana entri jurnal
+- `PATCH /api/invoices/:id/void`
+- `DELETE /api/invoices/:id`
 
-### Log Audit (`/api/audit-logs`) — Admin & ke atas
-| Kaedah | Laluan | Keterangan |
-|--------|--------|------------|
-| GET | `/` | Senarai log audit |
+### Bil Pembekal
+- `GET/POST /api/bills`
+- `GET/PUT /api/bills/:id`
+- `PATCH /api/bills/:id/approve` — Jana entri jurnal
+- `PATCH /api/bills/:id/void`
 
-## Data Awal (Seed)
+### Pembayaran
+- `GET/POST /api/payments` — Kemas kini baki bank & invois/bil
+- `DELETE /api/payments/:id` — Batal pembayaran
 
-Selepas menjalankan `npm run db:seed`:
+### Entri Jurnal
+- `GET/POST /api/journal-entries`
+- `GET/PUT /api/journal-entries/:id`
+- `PATCH /api/journal-entries/:id/post`
+
+### Laporan Kewangan
+| | Laluan | |
+|-|--------|--|
+| GET | `/api/reports/trial-balance` | Imbangan Duga |
+| GET | `/api/reports/income-statement` | Penyata Pendapatan (P&L) |
+| GET | `/api/reports/balance-sheet` | Kunci Kira-kira |
+| GET | `/api/reports/general-ledger` | Lejar Am |
+| GET | `/api/reports/ar-aging` | Analisis Umur ABT |
+| GET | `/api/reports/ap-aging` | Analisis Umur ABB |
+
+Parameter laporan: `?startDate=2024-01-01&endDate=2024-12-31`
+
+## Peranan Pengguna
+
+| Peranan | Kebenaran |
+|---------|-----------|
+| `OWNER` | Akses penuh termasuk tetapan syarikat & pengguna |
+| `ACCOUNTANT` | Semua transaksi & laporan |
+| `MANAGER` | Cipta invois/bil, lihat laporan |
+| `VIEWER` | Baca sahaja |
+
+## Akaun Demo
 
 | Peranan | E-mel | Kata Laluan |
 |---------|-------|-------------|
-| Super Admin | superadmin@contoh.com | Admin@1234 |
-| Admin | admin@contoh.com | Admin@1234 |
-| Pengurus IT | pengurus.it@contoh.com | Manager@1234 |
-| Pekerja | ali.hassan@contoh.com | Employee@1234 |
+| Pemilik | pemilik@syarikatcontoh.com.my | Owner@1234 |
+| Akauntan | akauntan@syarikatcontoh.com.my | Akauntan@1234 |
+| Pengurus | pengurus@syarikatcontoh.com.my | Pengurus@1234 |
+| Viewer | viewer@syarikatcontoh.com.my | Viewer@1234 |
 
-## Perintah Berguna
+## Perintah
 
 ```bash
-npm run dev          # Pelayan pembangunan
-npm run build        # Bina untuk pengeluaran
-npm run start        # Mulakan pelayan pengeluaran
-npm run db:migrate   # Jalankan migrasi
-npm run db:seed      # Isi data awal
-npm run db:studio    # Buka Prisma Studio
-npm run db:reset     # Set semula database
+npm run dev         # Pelayan pembangunan
+npm run build       # Bina untuk pengeluaran
+npm run db:seed     # Jana semula data seed
+npm run db:studio   # Buka Prisma Studio
+npm run db:reset    # Set semula DB & seed semula
 ```

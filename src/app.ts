@@ -2,115 +2,100 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import path from 'path';
 
 import { env } from './config/env';
 import { apiLimiter } from './middleware/rateLimiter';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { notFound, errorHandler } from './middleware/errorHandler';
+import { authenticate } from './middleware/auth';
+import { getDashboard } from './controllers/dashboardController';
 
-import authRoutes from './routes/auth';
-import userRoutes from './routes/users';
-import companyRoutes from './routes/company';
-import departmentRoutes from './routes/departments';
-import profileRoutes from './routes/profile';
-import auditRoutes from './routes/audit';
+import authRoutes        from './routes/auth';
+import companyRoutes     from './routes/company';
+import accountRoutes     from './routes/accounts';
+import contactRoutes     from './routes/contacts';
+import itemRoutes        from './routes/items';
+import taxRateRoutes     from './routes/taxRates';
+import bankAccountRoutes from './routes/bankAccounts';
+import invoiceRoutes     from './routes/invoices';
+import billRoutes        from './routes/bills';
+import paymentRoutes     from './routes/payments';
+import journalRoutes     from './routes/journals';
+import reportRoutes      from './routes/reports';
 
 const app = express();
 
-// Security middleware
+// ─── Keselamatan ─────────────────────────────────────────────
 app.use(helmet());
-app.use(cors({
-  origin: [env.FRONTEND_URL, env.APP_URL],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-}));
+app.use(cors({ origin: '*', methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization'] }));
 
-// Request parsing
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// ─── Parsing ──────────────────────────────────────────────────
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true }));
 
-// Logging
-if (env.isDev) {
-  app.use(morgan('dev'));
-} else {
-  app.use(morgan('combined'));
-}
+// ─── Log ──────────────────────────────────────────────────────
+app.use(morgan(env.isDev ? 'dev' : 'combined'));
 
-// Static files (avatars)
-app.use('/uploads', express.static(path.resolve(env.UPLOAD_PATH)));
-
-// Rate limiting
+// ─── Had Kadar ────────────────────────────────────────────────
 app.use('/api', apiLimiter);
 
-// Health check
+// ─── Semak Kesihatan ──────────────────────────────────────────
 app.get('/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    service: env.APP_NAME,
-    version: '1.0.0',
-    timestamp: new Date().toISOString(),
-    environment: env.NODE_ENV,
-  });
+  res.json({ status: 'ok', service: env.APP_NAME, timestamp: new Date().toISOString() });
 });
 
-// API info
+// ─── Maklumat API ─────────────────────────────────────────────
 app.get('/api', (_req, res) => {
   res.json({
     success: true,
-    message: `Selamat datang ke ${env.APP_NAME} API`,
-    version: '1.0.0',
+    message: `${env.APP_NAME} API v1.0`,
     endpoints: {
-      auth: '/api/auth',
-      users: '/api/users',
-      company: '/api/company',
-      departments: '/api/departments',
-      profile: '/api/profile',
-      auditLogs: '/api/audit-logs',
+      auth:         '/api/auth',
+      dashboard:    '/api/dashboard',
+      company:      '/api/company',
+      accounts:     '/api/accounts',
+      contacts:     '/api/contacts',
+      items:        '/api/items',
+      taxRates:     '/api/tax-rates',
+      bankAccounts: '/api/bank-accounts',
+      invoices:     '/api/invoices',
+      bills:        '/api/bills',
+      payments:     '/api/payments',
+      journals:     '/api/journal-entries',
+      reports:      '/api/reports',
     },
-    documentation: `${env.APP_URL}/api`,
   });
 });
 
-// Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/company', companyRoutes);
-app.use('/api/departments', departmentRoutes);
-app.use('/api/profile', profileRoutes);
-app.use('/api/audit-logs', auditRoutes);
+// ─── Laluan ───────────────────────────────────────────────────
+app.use('/api/auth',           authRoutes);
+app.use('/api/dashboard',      authenticate, getDashboard as express.RequestHandler);
+app.use('/api/company',        companyRoutes);
+app.use('/api/accounts',       accountRoutes);
+app.use('/api/contacts',       contactRoutes);
+app.use('/api/items',          itemRoutes);
+app.use('/api/tax-rates',      taxRateRoutes);
+app.use('/api/bank-accounts',  bankAccountRoutes);
+app.use('/api/invoices',       invoiceRoutes);
+app.use('/api/bills',          billRoutes);
+app.use('/api/payments',       paymentRoutes);
+app.use('/api/journal-entries', journalRoutes);
+app.use('/api/reports',        reportRoutes);
 
-// 404 handler
-app.use(notFoundHandler);
-
-// Error handler
+// ─── Pengendalian Ralat ───────────────────────────────────────
+app.use(notFound);
 app.use(errorHandler);
 
-// Start server
+// ─── Mulakan Pelayan ──────────────────────────────────────────
 const server = app.listen(env.PORT, () => {
-  console.log(`\n========================================`);
+  console.log(`\n${'═'.repeat(50)}`);
   console.log(`  ${env.APP_NAME}`);
-  console.log(`  Server berjalan pada port ${env.PORT}`);
-  console.log(`  URL: ${env.APP_URL}`);
-  console.log(`  Persekitaran: ${env.NODE_ENV}`);
-  console.log(`========================================\n`);
+  console.log(`  URL  : ${env.APP_URL}`);
+  console.log(`  Port : ${env.PORT}`);
+  console.log(`  Mod  : ${env.NODE_ENV}`);
+  console.log(`${'═'.repeat(50)}\n`);
 });
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  console.log('[Server] SIGTERM diterima, menutup pelayan...');
-  server.close(() => {
-    console.log('[Server] Pelayan ditutup');
-    process.exit(0);
-  });
-});
-
-process.on('SIGINT', () => {
-  console.log('\n[Server] SIGINT diterima, menutup pelayan...');
-  server.close(() => {
-    console.log('[Server] Pelayan ditutup');
-    process.exit(0);
-  });
-});
+process.on('SIGTERM', () => server.close(() => process.exit(0)));
+process.on('SIGINT',  () => server.close(() => process.exit(0)));
 
 export default app;

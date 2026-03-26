@@ -1,74 +1,48 @@
 import { Response } from 'express';
 
-interface ApiResponse<T = unknown> {
-  success: boolean;
-  message: string;
-  data?: T;
-  error?: string;
-  meta?: Record<string, unknown>;
-}
+export const ok       = (res: Response, data: unknown, msg = 'Berjaya',       meta?: unknown) =>
+  res.json({ success: true,  message: msg, data, ...(meta ? { meta } : {}) });
 
-export function sendSuccess<T>(
+export const created  = (res: Response, data: unknown, msg = 'Berjaya dicipta') =>
+  res.status(201).json({ success: true, message: msg, data });
+
+export const noContent = (res: Response, msg = 'Berjaya dipadam') =>
+  res.json({ success: true, message: msg });
+
+export const badRequest   = (res: Response, msg: string, errors?: unknown) =>
+  res.status(400).json({ success: false, message: msg, ...(errors ? { errors } : {}) });
+
+export const unauthorized = (res: Response, msg = 'Tidak dibenarkan') =>
+  res.status(401).json({ success: false, message: msg });
+
+export const forbidden    = (res: Response, msg = 'Akses ditolak') =>
+  res.status(403).json({ success: false, message: msg });
+
+export const notFound     = (res: Response, msg = 'Rekod tidak ditemui') =>
+  res.status(404).json({ success: false, message: msg });
+
+export const conflict     = (res: Response, msg: string) =>
+  res.status(409).json({ success: false, message: msg });
+
+export const unprocessable = (res: Response, errors: Record<string, string[]>) =>
+  res.status(422).json({ success: false, message: 'Data tidak sah', errors });
+
+export const serverError  = (res: Response, msg = 'Ralat pelayan dalaman') =>
+  res.status(500).json({ success: false, message: msg });
+
+export function paginate(
   res: Response,
-  data: T,
-  message = 'Berjaya',
-  statusCode = 200,
-  meta?: Record<string, unknown>
-): Response {
-  const response: ApiResponse<T> = { success: true, message, data };
-  if (meta) response.meta = meta;
-  return res.status(statusCode).json(response);
-}
-
-export function sendCreated<T>(res: Response, data: T, message = 'Berjaya dicipta'): Response {
-  return sendSuccess(res, data, message, 201);
-}
-
-export function sendError(
-  res: Response,
-  message: string,
-  statusCode = 400,
-  error?: string
-): Response {
-  const response: ApiResponse = { success: false, message };
-  if (error) response.error = error;
-  return res.status(statusCode).json(response);
-}
-
-export function sendUnauthorized(res: Response, message = 'Tidak dibenarkan'): Response {
-  return sendError(res, message, 401);
-}
-
-export function sendForbidden(res: Response, message = 'Akses ditolak'): Response {
-  return sendError(res, message, 403);
-}
-
-export function sendNotFound(res: Response, message = 'Rekod tidak ditemui'): Response {
-  return sendError(res, message, 404);
-}
-
-export function sendValidationError(
-  res: Response,
-  errors: Record<string, string[]>
-): Response {
-  return res.status(422).json({
-    success: false,
-    message: 'Data tidak sah',
-    errors,
-  });
-}
-
-export function buildPaginationMeta(
+  data: unknown[],
   total: number,
   page: number,
-  limit: number
-): Record<string, unknown> {
-  return {
+  limit: number,
+) {
+  return ok(res, data, 'Berjaya', {
     total,
     page,
     limit,
     totalPages: Math.ceil(total / limit),
-    hasNextPage: page < Math.ceil(total / limit),
-    hasPrevPage: page > 1,
-  };
+    hasNext: page < Math.ceil(total / limit),
+    hasPrev: page > 1,
+  });
 }

@@ -1,6 +1,5 @@
-// Prisma Schema - Sistem Akaun Syarikat
-// Role values: SUPER_ADMIN | ADMIN | MANAGER | EMPLOYEE
-// UserStatus values: ACTIVE | INACTIVE | SUSPENDED | PENDING_VERIFICATION
+// Sistem Perakaunan Syarikat
+// Catatan Beregu (Double-Entry Bookkeeping)
 
 generator client {
   provider = "prisma-client-js"
@@ -11,96 +10,361 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ─── PENGGUNA & SYARIKAT ──────────────────────────────────────
+
 model Company {
-  id             String   @id @default(cuid())
-  name           String
-  email          String   @unique
-  phone          String?
-  address        String?
-  city           String?
-  state          String?
-  country        String?  @default("Malaysia")
-  postcode       String?
-  logo           String?
-  website        String?
-  registrationNo String?
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                  String   @id @default(cuid())
+  name                String
+  registrationNo      String?
+  taxNo               String?
+  email               String   @unique
+  phone               String?
+  address             String?
+  city                String?
+  state               String?
+  country             String   @default("Malaysia")
+  postcode            String?
+  currency            String   @default("MYR")
+  fiscalYearStart     Int      @default(1) // bulan (1-12)
+  invoicePrefix       String   @default("INV")
+  billPrefix          String   @default("BILL")
+  journalPrefix       String   @default("JE")
+  nextInvoiceNo       Int      @default(1)
+  nextBillNo          Int      @default(1)
+  nextJournalNo       Int      @default(1)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  users          User[]
-  departments    Department[]
-}
-
-model Department {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
-  companyId   String
-  managerId   String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  manager     User?    @relation("DepartmentManager", fields: [managerId], references: [id])
-  users       User[]   @relation("DepartmentUsers")
+  users               User[]
+  accounts            Account[]
+  contacts            Contact[]
+  items               Item[]
+  taxRates            TaxRate[]
+  bankAccounts        BankAccount[]
+  invoices            Invoice[]
+  bills               Bill[]
+  payments            Payment[]
+  journalEntries      JournalEntry[]
 }
 
 model User {
-  id                   String    @id @default(cuid())
-  email                String    @unique
-  password             String
-  firstName            String
-  lastName             String
-  phone                String?
-  avatar               String?
-  role                 String    @default("EMPLOYEE")
-  status               String    @default("PENDING_VERIFICATION")
-  emailVerified        Boolean   @default(false)
-  emailVerifyToken     String?
-  emailVerifyExpiry    DateTime?
-  resetPasswordToken   String?
-  resetPasswordExpiry  DateTime?
-  companyId            String?
-  departmentId         String?
-  employeeId           String?
-  position             String?
-  joinDate             DateTime?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
-  lastLoginAt          DateTime?
+  id              String    @id @default(cuid())
+  email           String    @unique
+  password        String
+  firstName       String
+  lastName        String
+  role            String    @default("ACCOUNTANT")
+  // OWNER | ACCOUNTANT | MANAGER | VIEWER
+  status          String    @default("ACTIVE")
+  companyId       String?
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  company              Company?    @relation(fields: [companyId], references: [id])
-  department           Department? @relation("DepartmentUsers", fields: [departmentId], references: [id])
-  managedDepartments   Department[] @relation("DepartmentManager")
-  refreshTokens        RefreshToken[]
-  auditLogs            AuditLog[]  @relation("AuditUser")
+  company         Company?  @relation(fields: [companyId], references: [id])
+  journalEntries  JournalEntry[]
 }
 
-model RefreshToken {
-  id        String   @id @default(cuid())
-  token     String   @unique
-  userId    String
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  ipAddress String?
-  userAgent String?
+// ─── CARTA AKAUN ─────────────────────────────────────────────
 
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+model Account {
+  id          String   @id @default(cuid())
+  code        String
+  name        String
+  type        String
+  // ASSET | LIABILITY | EQUITY | REVENUE | EXPENSE
+  subtype     String?
+  // ASSET: CURRENT_ASSET, FIXED_ASSET, OTHER_ASSET
+  // LIABILITY: CURRENT_LIABILITY, LONG_TERM_LIABILITY
+  // EQUITY: EQUITY
+  // REVENUE: REVENUE, OTHER_INCOME
+  // EXPENSE: COGS, OPERATING_EXPENSE, OTHER_EXPENSE
+  description String?
+  parentId    String?
+  isActive    Boolean  @default(true)
+  isSystem    Boolean  @default(false) // akaun sistem tidak boleh dipadam
+  companyId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company         Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent          Account?     @relation("AccountTree", fields: [parentId], references: [id])
+  children        Account[]    @relation("AccountTree")
+  journalLines    JournalLine[]
+  bankAccount     BankAccount?
+
+  @@unique([code, companyId])
 }
 
-model AuditLog {
-  id        String   @id @default(cuid())
-  userId    String?
-  action    String
-  entity    String
-  entityId  String?
-  oldData   String?
-  newData   String?
-  ipAddress String?
-  userAgent String?
-  createdAt DateTime @default(now())
+// ─── KADAR CUKAI ─────────────────────────────────────────────
 
-  user      User?    @relation("AuditUser", fields: [userId], references: [id], onDelete: SetNull)
+model TaxRate {
+  id          String   @id @default(cuid())
+  name        String
+  rate        Float    // peratusan, contoh: 6.0, 10.0
+  type        String   @default("BOTH")
+  // SALES | PURCHASE | BOTH
+  taxAccountId String?
+  isActive    Boolean  @default(true)
+  companyId   String
+  createdAt   DateTime @default(now())
+
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoiceItems    InvoiceItem[]
+  billItems       BillItem[]
+}
+
+// ─── AKAUN BANK ──────────────────────────────────────────────
+
+model BankAccount {
+  id             String   @id @default(cuid())
+  name           String
+  bankName       String?
+  accountNumber  String?
+  currency       String   @default("MYR")
+  openingBalance Float    @default(0)
+  balance        Float    @default(0)
+  accountId      String   @unique
+  isActive       Boolean  @default(true)
+  companyId      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  account         Account   @relation(fields: [accountId], references: [id])
+  payments        Payment[]
+}
+
+// ─── KENALAN (PELANGGAN & PEMBEKAL) ──────────────────────────
+
+model Contact {
+  id             String   @id @default(cuid())
+  type           String   // CUSTOMER | VENDOR | BOTH
+  name           String
+  email          String?
+  phone          String?
+  registrationNo String?
+  taxNo          String?
+  address        String?
+  city           String?
+  state          String?
+  country        String   @default("Malaysia")
+  postcode       String?
+  creditLimit    Float?
+  paymentTerms   Int?     // hari
+  notes          String?
+  isActive       Boolean  @default(true)
+  companyId      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoices        Invoice[]
+  bills           Bill[]
+  payments        Payment[]
+}
+
+// ─── BARANGAN & PERKHIDMATAN ──────────────────────────────────
+
+model Item {
+  id               String   @id @default(cuid())
+  code             String?
+  name             String
+  description      String?
+  type             String   @default("SERVICE")
+  // PRODUCT | SERVICE
+  salePrice        Float    @default(0)
+  purchasePrice    Float    @default(0)
+  unit             String?
+  revenueAccountId String?
+  expenseAccountId String?
+  taxRateId        String?
+  isActive         Boolean  @default(true)
+  companyId        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  company         Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoiceItems    InvoiceItem[] @relation("InvoiceItemItem")
+  billItems       BillItem[]    @relation("BillItemItem")
+}
+
+// ─── INVOIS ───────────────────────────────────────────────────
+
+model Invoice {
+  id             String    @id @default(cuid())
+  number         String
+  contactId      String
+  status         String    @default("DRAFT")
+  // DRAFT | SENT | PARTIAL | PAID | OVERDUE | VOID
+  issueDate      DateTime
+  dueDate        DateTime
+  reference      String?
+  notes          String?
+  terms          String?
+  subtotal       Float     @default(0)
+  discountAmount Float     @default(0)
+  taxAmount      Float     @default(0)
+  total          Float     @default(0)
+  amountPaid     Float     @default(0)
+  amountDue      Float     @default(0)
+  companyId      String
+  createdById    String?
+  journalEntryId String?   @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact         Contact        @relation(fields: [contactId], references: [id])
+  items           InvoiceItem[]
+  payments        Payment[]
+  journalEntry    JournalEntry?  @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([number, companyId])
+}
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  itemId      String?
+  description String
+  quantity    Float    @default(1)
+  unitPrice   Float    @default(0)
+  discount    Float    @default(0)
+  subtotal    Float    @default(0)
+  taxRateId   String?
+  taxAmount   Float    @default(0)
+  amount      Float    @default(0)
+  accountId   String?
+  sortOrder   Int      @default(0)
+
+  invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  taxRate     TaxRate?  @relation(fields: [taxRateId], references: [id])
+  item        Item?     @relation("InvoiceItemItem", fields: [itemId], references: [id])
+}
+
+// ─── BIL (INVOIS PEMBEKAL) ────────────────────────────────────
+
+model Bill {
+  id             String    @id @default(cuid())
+  number         String
+  reference      String?
+  contactId      String
+  status         String    @default("DRAFT")
+  // DRAFT | APPROVED | PARTIAL | PAID | OVERDUE | VOID
+  issueDate      DateTime
+  dueDate        DateTime
+  notes          String?
+  subtotal       Float     @default(0)
+  discountAmount Float     @default(0)
+  taxAmount      Float     @default(0)
+  total          Float     @default(0)
+  amountPaid     Float     @default(0)
+  amountDue      Float     @default(0)
+  companyId      String
+  createdById    String?
+  journalEntryId String?   @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  company         Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact         Contact      @relation(fields: [contactId], references: [id])
+  items           BillItem[]
+  payments        Payment[]
+  journalEntry    JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([number, companyId])
+}
+
+model BillItem {
+  id          String   @id @default(cuid())
+  billId      String
+  itemId      String?
+  description String
+  quantity    Float    @default(1)
+  unitPrice   Float    @default(0)
+  discount    Float    @default(0)
+  subtotal    Float    @default(0)
+  taxRateId   String?
+  taxAmount   Float    @default(0)
+  amount      Float    @default(0)
+  accountId   String?
+  sortOrder   Int      @default(0)
+
+  bill        Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
+  taxRate     TaxRate?  @relation(fields: [taxRateId], references: [id])
+  item        Item?     @relation("BillItemItem", fields: [itemId], references: [id])
+}
+
+// ─── PEMBAYARAN ───────────────────────────────────────────────
+
+model Payment {
+  id             String    @id @default(cuid())
+  type           String
+  // RECEIVED (dari pelanggan) | SENT (ke pembekal)
+  number         String?
+  contactId      String?
+  invoiceId      String?
+  billId         String?
+  bankAccountId  String
+  amount         Float
+  date           DateTime
+  method         String?
+  // CASH | BANK_TRANSFER | CHEQUE | ONLINE | CARD
+  reference      String?
+  notes          String?
+  journalEntryId String?   @unique
+  companyId      String
+  createdById    String?
+  createdAt      DateTime  @default(now())
+
+  company         Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact         Contact?     @relation(fields: [contactId], references: [id])
+  invoice         Invoice?     @relation(fields: [invoiceId], references: [id])
+  bill            Bill?        @relation(fields: [billId], references: [id])
+  bankAccount     BankAccount  @relation(fields: [bankAccountId], references: [id])
+  journalEntry    JournalEntry? @relation(fields: [journalEntryId], references: [id])
+}
+
+// ─── ENTRI JURNAL ─────────────────────────────────────────────
+
+model JournalEntry {
+  id          String    @id @default(cuid())
+  number      String
+  date        DateTime
+  description String
+  type        String    @default("MANUAL")
+  // MANUAL | INVOICE | BILL | PAYMENT | OPENING | ADJUSTMENT
+  status      String    @default("DRAFT")
+  // DRAFT | POSTED
+  reference   String?
+  totalDebit  Float     @default(0)
+  totalCredit Float     @default(0)
+  companyId   String
+  createdById String?
+  postedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy       User?       @relation(fields: [createdById], references: [id])
+  lines           JournalLine[]
+  invoice         Invoice?
+  bill            Bill?
+  payment         Payment?
+
+  @@unique([number, companyId])
+}
+
+model JournalLine {
+  id             String  @id @default(cuid())
+  journalEntryId String
+  accountId      String
+  description    String?
+  debit          Float   @default(0)
+  credit         Float   @default(0)
+  sortOrder      Int     @default(0)
+
+  journalEntry    JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account         Account      @relation(fields: [accountId], references: [id])
 }
