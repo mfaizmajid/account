@@ -1,0 +1,106 @@
+// Prisma Schema - Sistem Akaun Syarikat
+// Role values: SUPER_ADMIN | ADMIN | MANAGER | EMPLOYEE
+// UserStatus values: ACTIVE | INACTIVE | SUSPENDED | PENDING_VERIFICATION
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  phone          String?
+  address        String?
+  city           String?
+  state          String?
+  country        String?  @default("Malaysia")
+  postcode       String?
+  logo           String?
+  website        String?
+  registrationNo String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  users          User[]
+  departments    Department[]
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  companyId   String
+  managerId   String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  manager     User?    @relation("DepartmentManager", fields: [managerId], references: [id])
+  users       User[]   @relation("DepartmentUsers")
+}
+
+model User {
+  id                   String    @id @default(cuid())
+  email                String    @unique
+  password             String
+  firstName            String
+  lastName             String
+  phone                String?
+  avatar               String?
+  role                 String    @default("EMPLOYEE")
+  status               String    @default("PENDING_VERIFICATION")
+  emailVerified        Boolean   @default(false)
+  emailVerifyToken     String?
+  emailVerifyExpiry    DateTime?
+  resetPasswordToken   String?
+  resetPasswordExpiry  DateTime?
+  companyId            String?
+  departmentId         String?
+  employeeId           String?
+  position             String?
+  joinDate             DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  lastLoginAt          DateTime?
+
+  company              Company?    @relation(fields: [companyId], references: [id])
+  department           Department? @relation("DepartmentUsers", fields: [departmentId], references: [id])
+  managedDepartments   Department[] @relation("DepartmentManager")
+  refreshTokens        RefreshToken[]
+  auditLogs            AuditLog[]  @relation("AuditUser")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  ipAddress String?
+  userAgent String?
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  oldData   String?
+  newData   String?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user      User?    @relation("AuditUser", fields: [userId], references: [id], onDelete: SetNull)
+}
